@@ -180,6 +180,26 @@ check("methods recorded",
       ["declared_exact", "document_order", "document_order",
        "document_order", "unmatched"])
 
+# --- Review-driven cases (2026-12-06): silent reset, dash name ---
+
+# An unrecognized line in the middle of a tree must raise, not
+# silently reset the stack and corrupt every path after it.
+for label, bad in [
+    ("prose line mid-tree raises",
+     "root/\n├── src/\n│   ├── a.py\na note the model added\n└── b.py\n"),
+    ("tab-indented line raises",
+     "root/\n├── src/\n\t├── a.py\n"),
+]:
+    try:
+        parse_tree(bad)
+        check(label, "no error", "ValueError")
+    except ValueError:
+        check(label, "ValueError", "ValueError")
+
+# A YAML document marker is not a comment declaring a file named "-".
+check("yaml marker is not a declaration",
+      declared_name("---\nkey: value\n"), None)
+
 if failures:
     print("\nFAILURES:")
     for f in failures:

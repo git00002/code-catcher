@@ -61,22 +61,32 @@ def parse_tree(text: str) -> list[tuple[str, bool]]:
 
     Raises ValueError on indentation that is not a multiple of 4
     characters or that jumps more than one level deeper than the
-    previous entry.
+    previous entry, and on any marker-less line after the first
+    entry — a stray prose or tab-indented line mid-tree is an
+    error, not a silent reset of the path stack.
     """
     entries: list[tuple[str, bool]] = []
     seen: set[str] = set()
     stack: list[str] = []  # path components, root excluded
     prev_depth = -1
+    seen_branch = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip()
         if not line.strip():
             continue
         m = _BRANCH.match(line) or _BRANCH_ASCII.match(line)
         if m is None:
+            if seen_branch:
+                raise ValueError(
+                    f"line {lineno}: not a tree line: {raw.strip()!r} "
+                    "(a marker-less line is only allowed as the root, "
+                    "before the first entry)"
+                )
             # Root line (e.g. "myproject/"): reset and move on.
             stack = []
             prev_depth = -1
             continue
+        seen_branch = True
         prefix = m.group("prefix")
         if len(prefix) % 4 != 0:
             raise ValueError(
@@ -116,7 +126,9 @@ def _valid_declared_name(name: str, *, labelled: bool) -> str | None:
     is prose, not a filename. Extensionless names (Dockerfile,
     Makefile, .env, LICENSE) are accepted."""
     name = name.replace("\\", "/").strip()
-    if not name or name.startswith("/") or ":" in name.split("/")[0]:
+    if not name or not any(c.isalnum() for c in name):
+        return None  # punctuation only ("-", "---") is not a filename
+    if name.startswith("/") or ":" in name.split("/")[0]:
         return None
     if any(part in ("", "..") for part in name.split("/")):
         return None
